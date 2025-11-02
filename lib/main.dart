@@ -9,6 +9,9 @@ import 'app/main_app/auth_screen/presentation/bloc/auth_state.dart';
 import 'app/main_app/auth_screen/presentation/ui/auth_screen.dart';
 import 'app/main_app/auth_screen/presentation/ui/register_screen.dart';
 import 'app/main_app/home_screen/presentation/ui/home_screen.dart';
+import 'app/main_app/device_screen/presentation/ui/device_search_screen.dart';
+import 'app/main_app/device_screen/presentation/ui/device_details_screen.dart';
+import 'app/main_app/device_screen/presentation/bloc/device_bloc.dart';
 import 'app/main_app/shared/constants/app_colors.dart';
 
 void main() async {
@@ -22,8 +25,15 @@ class WearableDevicesApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (context) => getIt<AuthBloc>()..add(CheckAuthStatus()),
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(
+          create: (context) => getIt<AuthBloc>()..add(CheckAuthStatus()),
+        ),
+        BlocProvider(
+          create: (context) => getIt<DeviceBloc>(),
+        ),
+      ],
       child: Builder(
         builder: (context) {
           return MaterialApp.router(
@@ -108,6 +118,19 @@ class WearableDevicesApp extends StatelessWidget {
           path: '/home',
           name: 'home',
           builder: (context, state) => const HomeScreen(),
+        ),
+        GoRoute(
+          path: '/device-search',
+          name: 'device-search',
+          builder: (context, state) => const DeviceSearchScreen(),
+        ),
+        GoRoute(
+          path: '/device-details/:deviceId',
+          name: 'device-details',
+          builder: (context, state) {
+            final deviceId = state.pathParameters['deviceId']!;
+            return DeviceDetailsScreen(deviceId: deviceId);
+          },
         ),
       ],
     );

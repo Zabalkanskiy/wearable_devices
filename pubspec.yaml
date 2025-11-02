@@ -50,12 +50,12 @@ dependencies:
   shared_preferences: ^2.2.2
   flutter_secure_storage: ^9.0.0
   
-  # Authentication & Biometrics
-  local_auth: ^2.1.6
-  crypto: ^3.0.3
+  # Bluetooth
+  flutter_blue_plus: ^1.32.12
+  permission_handler: ^11.3.1
   
-  # Device Simulation & Bluetooth (mock)
-  permission_handler: ^11.3.0
+  # Utilities
+  crypto: ^3.0.3
 
 dev_dependencies:
   flutter_test:

@@ -1,0 +1,472 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import '../bloc/device_bloc.dart';
+import '../bloc/device_event.dart';
+import '../bloc/device_state.dart';
+import '../../../shared/constants/app_colors.dart';
+import '../../../shared/widgets/custom_button.dart';
+import '../../domain/entities/bluetooth_device.dart';
+
+class DeviceSearchScreen extends StatefulWidget {
+  const DeviceSearchScreen({super.key});
+
+  @override
+  State<DeviceSearchScreen> createState() => _DeviceSearchScreenState();
+}
+
+class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Автоматически начинаем сканирование при открытии экрана
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<DeviceBloc>().add(StartScanningDevices());
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Device Search'),
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        actions: [
+          BlocBuilder<DeviceBloc, DeviceState>(
+            builder: (context, state) {
+              if (state is DeviceScanning && state.isScanning) {
+                return IconButton(
+                  onPressed: () {
+                    context.read<DeviceBloc>().add(StopScanningDevices());
+                  },
+                  icon: const Icon(Icons.stop),
+                );
+              } else {
+                return IconButton(
+                  onPressed: () {
+                    context.read<DeviceBloc>().add(StartScanningDevices());
+                  },
+                  icon: const Icon(Icons.refresh),
+                );
+              }
+            },
+          ),
+        ],
+      ),
+      body: BlocConsumer<DeviceBloc, DeviceState>(
+        listener: (context, state) {
+          if (state is DeviceError) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(state.message),
+                backgroundColor: AppColors.error,
+              ),
+            );
+          } else if (state is DeviceConnected) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Connected to ${state.device.displayName}'),
+                backgroundColor: AppColors.success,
+              ),
+            );
+          }
+        },
+        builder: (context, state) {
+          return Column(
+            children: [
+              _buildHeader(state),
+              Expanded(child: _buildContent(state)),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildHeader(DeviceState state) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: const BoxDecoration(
+        color: AppColors.surfaceLight,
+        border: Border(
+          bottom: BorderSide(color: AppColors.textSecondary, width: 0.5),
+        ),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.bluetooth_searching, color: AppColors.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _getStatusText(state),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              if (state is DeviceScanning && state.isScanning)
+                const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+                  ),
+                ),
+            ],
+          ),
+          if (state is DeviceScanning)
+            const SizedBox(height: 8),
+          if (state is DeviceScanning)
+            Text(
+              '${state.devices.length} devices found',
+              style: const TextStyle(
+                fontSize: 14,
+                color: AppColors.textSecondary,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildContent(DeviceState state) {
+    if (state is DevicePermissionRequired) {
+      return _buildPermissionRequired(state);
+    } else if (state is DeviceBluetoothDisabled) {
+      return _buildBluetoothDisabled(state);
+    } else if (state is DeviceLoading) {
+      return const Center(
+        child: CircularProgressIndicator(
+          valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+        ),
+      );
+    } else if (state is DeviceScanning) {
+      return _buildDeviceList(state.devices);
+    } else {
+      return _buildEmptyState();
+    }
+  }
+
+  Widget _buildPermissionRequired(DevicePermissionRequired state) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.bluetooth_disabled,
+              size: 64,
+              color: AppColors.textSecondary,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Bluetooth Permissions Required',
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              state.message,
+              style: const TextStyle(
+                fontSize: 16,
+                color: AppColors.textSecondary,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            CustomButton(
+              text: 'Grant Permissions',
+              onPressed: () {
+                context.read<DeviceBloc>().add(RequestBluetoothPermissions());
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBluetoothDisabled(DeviceBluetoothDisabled state) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.bluetooth_disabled,
+              size: 64,
+              color: AppColors.textSecondary,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Bluetooth Disabled',
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              state.message,
+              style: const TextStyle(
+                fontSize: 16,
+                color: AppColors.textSecondary,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            CustomButton(
+              text: 'Try Again',
+              onPressed: () {
+                context.read<DeviceBloc>().add(StartScanningDevices());
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDeviceList(List<BluetoothDevice> devices) {
+    if (devices.isEmpty) {
+      return _buildEmptyState();
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: devices.length,
+      itemBuilder: (context, index) {
+        final device = devices[index];
+        return _buildDeviceCard(device);
+      },
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.bluetooth_searching,
+              size: 64,
+              color: AppColors.textSecondary,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'No Devices Found',
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Make sure your wearable device is in pairing mode and try scanning again.',
+              style: TextStyle(
+                fontSize: 16,
+                color: AppColors.textSecondary,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            CustomButton(
+              text: 'Start Scanning',
+              onPressed: () {
+                context.read<DeviceBloc>().add(StartScanningDevices());
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDeviceCard(BluetoothDevice device) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () {
+          context.push('/device-details/${device.id}');
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              _buildDeviceIcon(device),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      device.displayName,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      device.type,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.signal_cellular_alt,
+                          size: 16,
+                          color: _getSignalColor(device.rssi),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${device.rssi} dBm (${device.signalStrengthDescription})',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: _getSignalColor(device.rssi),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              Column(
+                children: [
+                  if (device.isConnected)
+                    const Icon(
+                      Icons.bluetooth_connected,
+                      color: AppColors.success,
+                    )
+                  else
+                    IconButton(
+                      onPressed: () {
+                        context.read<DeviceBloc>().add(ConnectToDevice(device.id));
+                      },
+                      icon: const Icon(
+                        Icons.bluetooth,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  if (device.isWearableDevice)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text(
+                        'Wearable',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDeviceIcon(BluetoothDevice device) {
+    IconData iconData;
+    Color iconColor = AppColors.primary;
+
+    switch (device.type.toLowerCase()) {
+      case 'smartwatch':
+        iconData = Icons.watch;
+        break;
+      case 'fitness band':
+      case 'fitness tracker':
+      case 'wearable device':
+        iconData = Icons.fitness_center;
+        break;
+      case 'headphones':
+      case 'audio device':
+        iconData = Icons.headphones;
+        break;
+      case 'speaker':
+        iconData = Icons.speaker;
+        break;
+      case 'input device':
+        iconData = Icons.keyboard;
+        break;
+      case 'smartphone':
+        iconData = Icons.phone_android;
+        break;
+      case 'smart device':
+        iconData = Icons.devices;
+        break;
+      case 'unknown device':
+        iconData = Icons.device_unknown;
+        iconColor = AppColors.textSecondary;
+        break;
+      default:
+        iconData = Icons.bluetooth;
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: iconColor.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Icon(
+        iconData,
+        color: iconColor,
+        size: 24,
+      ),
+    );
+  }
+
+  Color _getSignalColor(int rssi) {
+    if (rssi >= -50) return AppColors.success;
+    if (rssi >= -60) return Colors.orange;
+    if (rssi >= -70) return Colors.amber;
+    return AppColors.error;
+  }
+
+  String _getStatusText(DeviceState state) {
+    if (state is DeviceScanning && state.isScanning) {
+      return 'Scanning for devices...';
+    } else if (state is DeviceScanning && !state.isScanning) {
+      return 'Scan completed';
+    } else if (state is DeviceLoading) {
+      return 'Loading...';
+    } else if (state is DevicePermissionRequired) {
+      return 'Permissions required';
+    } else if (state is DeviceBluetoothDisabled) {
+      return 'Bluetooth disabled';
+    } else {
+      return 'Ready to scan';
+    }
+  }
+}

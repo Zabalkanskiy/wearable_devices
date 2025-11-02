@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import '../../../auth_screen/presentation/bloc/auth_bloc.dart';
 import '../../../auth_screen/presentation/bloc/auth_event.dart';
 import '../../../shared/constants/app_colors.dart';
+import '../../../shared/widgets/custom_button.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -54,23 +56,31 @@ class HomeScreen extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
+            CustomButton(
+              text: 'Search for Devices',
+              onPressed: () {
+                context.push('/device-search');
+              },
+              icon: Icons.bluetooth_searching,
+            ),
+            const SizedBox(height: 16),
             const _FeatureCard(
               title: 'Device Search',
               description: 'Search and connect to wearable devices',
               icon: Icons.search,
-              isImplemented: false,
+              isImplemented: true,
             ),
             const SizedBox(height: 12),
             const _FeatureCard(
               title: 'Device Details',
               description: 'View detailed information about connected devices',
               icon: Icons.info_outline,
-              isImplemented: false,
+              isImplemented: true,
             ),
             const SizedBox(height: 12),
             const _FeatureCard(
               title: 'Authentication',
-              description: 'Secure login with email/password and biometrics',
+              description: 'Secure login with email/password and registration',
               icon: Icons.security,
               isImplemented: true,
             ),
