@@ -75,10 +75,13 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
   Future<BluetoothDevice?> getDeviceById(String deviceId) async {
     if (isMockDevice(deviceId)) {
       final mockDevices = _mockDeviceSource.getMockDevices();
-      return mockDevices.firstWhere(
-        (device) => device.id == deviceId,
-        orElse: () => throw Exception('Mock device not found'),
-      );
+      try {
+        return mockDevices.firstWhere(
+          (device) => device.id == deviceId,
+        );
+      } catch (e) {
+        return null; // Устройство не найдено
+      }
     } else {
       return await _bluetoothSource.getDeviceById(deviceId);
     }

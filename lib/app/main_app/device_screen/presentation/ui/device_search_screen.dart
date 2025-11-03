@@ -412,13 +412,13 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: () {
-          if (isMock && device.isConnected) {
-            // Если это подключенное mock устройство, переходим к данным
-            context.push('/wearable-data/${device.id}');
-          } else {
+          // if (isMock && device.isConnected) {
+          //   // Если это подключенное mock устройство, переходим к данным
+          //   context.push('/wearable-data/${device.id}');
+          // } else {
             // Иначе переходим к деталям устройства
             context.push('/device-details/${device.id}');
-          }
+          //}
         },
         child: Padding(
           padding: const EdgeInsets.all(16),

@@ -112,7 +112,22 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceState> {
         if (success) {
           final device = await _bluetoothRepository.getDeviceById(event.deviceId);
           if (device != null) {
+            // Сначала показываем, что устройство подключено
             emit(DeviceConnected(device.copyWith(isConnected: true)));
+            
+            // Затем автоматически загружаем детали устройства
+            try {
+              final result = await _getDeviceDetailsUseCase.call(event.deviceId);
+              if (!emit.isDone) {
+                final updatedDevice = result['device'];
+                final details = result['details'];
+                emit(DeviceDetailsLoaded(device: updatedDevice, details: details));
+              }
+            } catch (detailsError) {
+              if (!emit.isDone) {
+                emit(DeviceError('Connected but failed to load device details: ${detailsError.toString()}'));
+              }
+            }
           } else {
             emit(DeviceError('Device not found after connection'));
           }
@@ -157,6 +172,7 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceState> {
       emit(DeviceLoading());
 
       final result = await _getDeviceDetailsUseCase.call(event.deviceId);
+      
       if (!emit.isDone) {
         final device = result['device'];
         final details = result['details'];
@@ -198,14 +214,18 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceState> {
       // Получаем информацию об устройстве
       final device = await _bluetoothRepository.getDeviceById(event.deviceId);
       if (device == null) {
-        emit(DeviceError('Device not found'));
+        if (!emit.isDone) {
+          emit(DeviceError('Device with ID ${event.deviceId} not found'));
+        }
         return;
       }
 
       // Получаем данные с носимого устройства
       final wearableData = await _bluetoothRepository.getWearableData(event.deviceId);
       if (wearableData == null) {
-        emit(DeviceError('No wearable data available for this device'));
+        if (!emit.isDone) {
+          emit(DeviceError('No wearable data available for device ${device.displayName}. Make sure the device is connected.'));
+        }
         return;
       }
 

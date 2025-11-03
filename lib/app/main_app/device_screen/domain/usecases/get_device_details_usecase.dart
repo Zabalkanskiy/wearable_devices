@@ -10,7 +10,7 @@ class GetDeviceDetailsUseCase {
       // Получаем основную информацию об устройстве
       final device = await _bluetoothRepository.getDeviceById(deviceId);
       if (device == null) {
-        throw Exception('Device not found');
+        throw Exception('Device with ID $deviceId not found');
       }
 
       // Получаем детальную информацию

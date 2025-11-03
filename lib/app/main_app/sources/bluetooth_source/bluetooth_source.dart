@@ -153,7 +153,35 @@ class BluetoothSource {
   }
 
   Future<domain.BluetoothDevice?> getDeviceById(String deviceId) async {
-    return _discoveredDevices[deviceId];
+    // Сначала ищем в уже найденных устройствах
+    if (_discoveredDevices.containsKey(deviceId)) {
+      return _discoveredDevices[deviceId];
+    }
+    
+    // Если не найдено, пробуем создать из ID (для реальных Bluetooth устройств)
+    try {
+      final bluetoothDevice = BluetoothDevice.fromId(deviceId);
+      
+      // Создаем базовую информацию об устройстве
+      final device = domain.BluetoothDevice(
+        id: deviceId,
+        name: bluetoothDevice.platformName.isNotEmpty 
+            ? bluetoothDevice.platformName 
+            : 'Unknown Device',
+        rssi: 0, // RSSI недоступен для не сканированных устройств
+        isConnected: false,
+        isConnectable: true,
+        lastSeen: DateTime.now(),
+        type: 'Unknown Device',
+      );
+      
+      // Сохраняем в кэш
+      _discoveredDevices[deviceId] = device;
+      
+      return device;
+    } catch (e) {
+      return null;
+    }
   }
 
   Future<List<domain.BluetoothDevice>> getConnectedDevices() async {

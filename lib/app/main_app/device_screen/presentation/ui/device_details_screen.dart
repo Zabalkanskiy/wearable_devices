@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import '../bloc/device_bloc.dart';
 import '../bloc/device_event.dart';
 import '../bloc/device_state.dart';
 import '../../../shared/constants/app_colors.dart';
 import '../../../shared/widgets/custom_button.dart';
 import '../../domain/entities/bluetooth_device.dart';
-import 'wearable_data_screen.dart';
 
 class DeviceDetailsScreen extends StatefulWidget {
   final String deviceId;
@@ -46,7 +46,11 @@ class _DeviceDetailsScreenState extends State<DeviceDetailsScreen> {
           ),
         ],
       ),
-      body: BlocConsumer<DeviceBloc, DeviceState>(
+      body: BlocListener<DeviceBloc, DeviceState>(
+        listenWhen: (previous, current) {
+          // Слушаем изменения состояния только когда экран активен
+          return mounted;
+        },
         listener: (context, state) {
           if (state is DeviceError) {
             ScaffoldMessenger.of(context).showSnackBar(
@@ -60,6 +64,7 @@ class _DeviceDetailsScreenState extends State<DeviceDetailsScreen> {
               SnackBar(
                 content: Text('Connected to ${state.device.displayName}'),
                 backgroundColor: AppColors.success,
+                duration: const Duration(seconds: 2),
               ),
             );
           } else if (state is DeviceDisconnected) {
@@ -71,21 +76,67 @@ class _DeviceDetailsScreenState extends State<DeviceDetailsScreen> {
             );
           }
         },
-        builder: (context, state) {
-          if (state is DeviceLoading) {
-            return const Center(
-              child: CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
-              ),
-            );
-          } else if (state is DeviceDetailsLoaded) {
-            return _buildDeviceDetails(state.device, state.details);
-          } else if (state is DeviceError) {
-            return _buildErrorState(state.message);
-          } else {
-            return _buildLoadingState();
-          }
-        },
+        child: BlocBuilder<DeviceBloc, DeviceState>(
+          buildWhen: (previous, current) {
+            // Перестраиваем только для релевантных состояний
+            return current is DeviceLoading ||
+                   current is DeviceConnecting ||
+                   current is DeviceDetailsLoaded ||
+                   current is DeviceConnected ||
+                   current is DeviceError;
+          },
+          builder: (context, state) {
+            if (state is DeviceLoading || state is DeviceConnecting) {
+              return Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const CircularProgressIndicator(
+                      valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      state is DeviceConnecting 
+                          ? 'Connecting to device...' 
+                          : 'Loading device details...',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            } else if (state is DeviceDetailsLoaded) {
+              return _buildDeviceDetails(state.device, state.details);
+            } else if (state is DeviceConnected) {
+              // Временное состояние - показываем загрузку деталей
+              return const Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    CircularProgressIndicator(
+                      valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+                    ),
+                    SizedBox(height: 16),
+                    Text(
+                      'Loading device details...',
+                      style: TextStyle(
+                        fontSize: 16,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            } else if (state is DeviceError) {
+              return _buildErrorState(state.message);
+            } else {
+              // Для всех остальных состояний показываем загрузку
+              return _buildLoadingState();
+            }
+          },
+        ),
       ),
     );
   }
@@ -209,11 +260,7 @@ class _DeviceDetailsScreenState extends State<DeviceDetailsScreen> {
                 CustomButton(
                   text: 'View Wearable Data',
                   onPressed: () {
-                    Navigator.of(context).pushReplacement(
-                      MaterialPageRoute(
-                        builder: (context) => WearableDataScreen(deviceId: device.id),
-                      ),
-                    );
+                    context.push('/wearable-data/${device.id}');
                   },
                   icon: Icons.analytics,
                   backgroundColor: AppColors.success,
