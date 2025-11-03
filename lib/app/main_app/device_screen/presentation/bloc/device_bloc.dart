@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../../domain/entities/bluetooth_device.dart' as domain;
+import '../../domain/entities/bluetooth_device.dart';
 import '../../domain/usecases/scan_devices_usecase.dart';
 import '../../domain/usecases/connect_device_usecase.dart';
 import '../../domain/usecases/get_device_details_usecase.dart';
@@ -8,13 +8,13 @@ import '../../domain/repositories/bluetooth_repository.dart';
 import 'device_event.dart';
 import 'device_state.dart';
 
-class DeviceBloc extends Bloc<DeviceEvent, DeviceState> {
+class DeviceBloc extends Bloc<DeviceEvent, DeviceAppState> {
   final ScanDevicesUseCase _scanDevicesUseCase;
   final ConnectDeviceUseCase _connectDeviceUseCase;
   final GetDeviceDetailsUseCase _getDeviceDetailsUseCase;
   final BluetoothRepository _bluetoothRepository;
 
-  StreamSubscription? _scanSubscription;
+  StreamSubscription? _wearableDataSubscription;
 
   DeviceBloc({
     required ScanDevicesUseCase scanDevicesUseCase,
@@ -25,7 +25,7 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceState> {
         _connectDeviceUseCase = connectDeviceUseCase,
         _getDeviceDetailsUseCase = getDeviceDetailsUseCase,
         _bluetoothRepository = bluetoothRepository,
-        super(DeviceInitial()) {
+        super(DeviceAppState.initial()) {
     on<StartScanningDevices>(_onStartScanningDevices);
     on<StopScanningDevices>(_onStopScanningDevices);
     on<ConnectToDevice>(_onConnectToDevice);
@@ -38,138 +38,233 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceState> {
 
   Future<void> _onStartScanningDevices(
     StartScanningDevices event,
-    Emitter<DeviceState> emit,
+    Emitter<DeviceAppState> emit,
   ) async {
     try {
-      emit(DeviceLoading());
-
+      print('DeviceBloc: Starting scan...');
+      
       // Проверяем разрешения
+      print('DeviceBloc: Checking permissions...');
       final hasPermissions = await _bluetoothRepository.hasPermissions();
       if (!hasPermissions) {
-        emit(DevicePermissionRequired('Bluetooth permissions are required to scan for devices'));
+        print('DeviceBloc: No permissions, updating state');
+        emit(state.copyWith(
+          searchState: state.searchState.copyWith(
+            hasPermissions: false,
+            errorMessage: 'Bluetooth permissions are required to scan for devices',
+          ),
+        ));
         return;
       }
 
       // Проверяем, включен ли Bluetooth
+      print('DeviceBloc: Checking Bluetooth enabled...');
       final isEnabled = await _bluetoothRepository.isBluetoothEnabled();
       if (!isEnabled) {
-        emit(DeviceBluetoothDisabled('Please enable Bluetooth to scan for devices'));
+        print('DeviceBloc: Bluetooth not enabled, updating state');
+        emit(state.copyWith(
+          searchState: state.searchState.copyWith(
+            isBluetoothEnabled: false,
+            errorMessage: 'Please enable Bluetooth to scan for devices',
+          ),
+        ));
         return;
       }
 
       // Начинаем сканирование
-      emit(DeviceScanning(devices: [], isScanning: true));
+      print('DeviceBloc: Starting scan, updating state to scanning');
+      emit(state.copyWith(
+        searchState: state.searchState.copyWith(
+          isScanning: true,
+          hasPermissions: true,
+          isBluetoothEnabled: true,
+          devices: [],
+          errorMessage: null,
+        ),
+      ));
 
-      // Отменяем предыдущую подписку
-      await _scanSubscription?.cancel();
-      _scanSubscription = null;
-
+      print('DeviceBloc: Using emit.forEach for stream handling...');
+      
       // Используем emit.forEach для правильной обработки stream
-      await emit.forEach<List<domain.BluetoothDevice>>(
+      await emit.forEach<List<BluetoothDevice>>(
         _scanDevicesUseCase.call(
           timeout: event.timeout,
           withServices: event.withServices,
         ),
-        onData: (devices) => DeviceScanning(devices: devices, isScanning: true),
-        onError: (error, stackTrace) => DeviceError('Scanning failed: ${error.toString()}'),
+        onData: (devices) {
+          print('DeviceBloc: emit.forEach received \${devices.length} devices');
+          return state.copyWith(
+            searchState: state.searchState.copyWith(
+              devices: devices,
+              isScanning: true,
+              errorMessage: null,
+            ),
+          );
+        },
+        onError: (error, stackTrace) {
+          print('DeviceBloc: emit.forEach error: \$error');
+          return state.copyWith(
+            searchState: state.searchState.copyWith(
+              isScanning: false,
+              errorMessage: 'Scanning failed: \${error.toString()}',
+            ),
+          );
+        },
       );
-    } catch (e) {
+      
+      // После завершения стрима - обновляем состояние как "не сканируем"
+      print('DeviceBloc: Stream completed, stopping scan');
       if (!emit.isDone) {
-        emit(DeviceError('Failed to start scanning: ${e.toString()}'));
+        emit(state.copyWith(
+          searchState: state.searchState.copyWith(
+            isScanning: false,
+          ),
+        ));
+      }
+      
+    } catch (e) {
+      print('DeviceBloc: Exception during scan: \$e');
+      if (!emit.isDone) {
+        emit(state.copyWith(
+          searchState: state.searchState.copyWith(
+            isScanning: false,
+            errorMessage: 'Failed to start scanning: \${e.toString()}',
+          ),
+        ));
       }
     }
   }
 
   Future<void> _onStopScanningDevices(
     StopScanningDevices event,
-    Emitter<DeviceState> emit,
+    Emitter<DeviceAppState> emit,
   ) async {
     try {
-      await _scanSubscription?.cancel();
-      _scanSubscription = null;
+      print('DeviceBloc: Stopping scan...');
       await _scanDevicesUseCase.stopScanning();
 
-      if (state is DeviceScanning && !emit.isDone) {
-        final currentState = state as DeviceScanning;
-        emit(DeviceScanning(devices: currentState.devices, isScanning: false));
+      if (!emit.isDone) {
+        emit(state.copyWith(
+          searchState: state.searchState.copyWith(isScanning: false),
+        ));
       }
     } catch (e) {
+      print('DeviceBloc: Error stopping scan: \$e');
       if (!emit.isDone) {
-        emit(DeviceError('Failed to stop scanning: ${e.toString()}'));
+        emit(state.copyWith(
+          searchState: state.searchState.copyWith(
+            isScanning: false,
+            errorMessage: 'Failed to stop scanning: \${e.toString()}',
+          ),
+        ));
       }
     }
   }
 
   Future<void> _onConnectToDevice(
     ConnectToDevice event,
-    Emitter<DeviceState> emit,
+    Emitter<DeviceAppState> emit,
   ) async {
     try {
-      emit(DeviceConnecting(event.deviceId));
+      emit(state.copyWith(
+        connectionState: state.connectionState.copyWith(
+          isConnecting: true,
+          connectingDeviceId: event.deviceId,
+          errorMessage: null,
+        ),
+      ));
 
       final success = await _connectDeviceUseCase.call(event.deviceId);
       if (!emit.isDone) {
         if (success) {
           final device = await _bluetoothRepository.getDeviceById(event.deviceId);
           if (device != null) {
-            // Сначала показываем, что устройство подключено
-            emit(DeviceConnected(device.copyWith(isConnected: true)));
-            
-            // Затем автоматически загружаем детали устройства
-            try {
-              final result = await _getDeviceDetailsUseCase.call(event.deviceId);
-              if (!emit.isDone) {
-                final updatedDevice = result['device'];
-                final details = result['details'];
-                emit(DeviceDetailsLoaded(device: updatedDevice, details: details));
-              }
-            } catch (detailsError) {
-              if (!emit.isDone) {
-                emit(DeviceError('Connected but failed to load device details: ${detailsError.toString()}'));
-              }
-            }
+            emit(state.copyWith(
+              connectionState: state.connectionState.copyWith(
+                isConnecting: false,
+                connectingDeviceId: null,
+                connectedDevice: device.copyWith(isConnected: true),
+                errorMessage: null,
+              ),
+            ));
           } else {
-            emit(DeviceError('Device not found after connection'));
+            emit(state.copyWith(
+              connectionState: state.connectionState.copyWith(
+                isConnecting: false,
+                connectingDeviceId: null,
+                errorMessage: 'Device not found after connection',
+              ),
+            ));
           }
         } else {
-          emit(DeviceError('Failed to connect to device'));
+          emit(state.copyWith(
+            connectionState: state.connectionState.copyWith(
+              isConnecting: false,
+              connectingDeviceId: null,
+              errorMessage: 'Failed to connect to device',
+            ),
+          ));
         }
       }
     } catch (e) {
       if (!emit.isDone) {
-        emit(DeviceError('Connection failed: ${e.toString()}'));
+        emit(state.copyWith(
+          connectionState: state.connectionState.copyWith(
+            isConnecting: false,
+            connectingDeviceId: null,
+            errorMessage: 'Connection failed: \${e.toString()}',
+          ),
+        ));
       }
     }
   }
 
   Future<void> _onDisconnectFromDevice(
     DisconnectFromDevice event,
-    Emitter<DeviceState> emit,
+    Emitter<DeviceAppState> emit,
   ) async {
     try {
-      emit(DeviceLoading());
-
       final success = await _bluetoothRepository.disconnectFromDevice(event.deviceId);
       if (!emit.isDone) {
         if (success) {
-          emit(DeviceDisconnected(event.deviceId));
+          emit(state.copyWith(
+            connectionState: state.connectionState.copyWith(
+              connectedDevice: null,
+              errorMessage: null,
+            ),
+            detailsState: DetailsState.initial(),
+            wearableDataState: WearableDataState.initial(),
+          ));
         } else {
-          emit(DeviceError('Failed to disconnect from device'));
+          emit(state.copyWith(
+            connectionState: state.connectionState.copyWith(
+              errorMessage: 'Failed to disconnect from device',
+            ),
+          ));
         }
       }
     } catch (e) {
       if (!emit.isDone) {
-        emit(DeviceError('Disconnection failed: ${e.toString()}'));
+        emit(state.copyWith(
+          connectionState: state.connectionState.copyWith(
+            errorMessage: 'Disconnection failed: \${e.toString()}',
+          ),
+        ));
       }
     }
   }
 
   Future<void> _onLoadDeviceDetails(
     LoadDeviceDetails event,
-    Emitter<DeviceState> emit,
+    Emitter<DeviceAppState> emit,
   ) async {
     try {
-      emit(DeviceLoading());
+      emit(state.copyWith(
+        detailsState: state.detailsState.copyWith(
+          isLoading: true,
+          errorMessage: null,
+        ),
+      ));
 
       final result = await _getDeviceDetailsUseCase.call(event.deviceId);
       
@@ -177,45 +272,49 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceState> {
         final device = result['device'];
         final details = result['details'];
 
-        emit(DeviceDetailsLoaded(device: device, details: details));
+        emit(state.copyWith(
+          detailsState: state.detailsState.copyWith(
+            isLoading: false,
+            device: device,
+            details: details,
+            errorMessage: null,
+          ),
+        ));
       }
     } catch (e) {
       if (!emit.isDone) {
-        emit(DeviceError('Failed to load device details: ${e.toString()}'));
-      }
-    }
-  }
-
-  Future<void> _onRefreshConnectedDevices(
-    RefreshConnectedDevices event,
-    Emitter<DeviceState> emit,
-  ) async {
-    try {
-      emit(DeviceLoading());
-
-      final connectedDevices = await _bluetoothRepository.getConnectedDevices();
-      if (!emit.isDone) {
-        emit(DeviceScanning(devices: connectedDevices, isScanning: false));
-      }
-    } catch (e) {
-      if (!emit.isDone) {
-        emit(DeviceError('Failed to refresh connected devices: ${e.toString()}'));
+        emit(state.copyWith(
+          detailsState: state.detailsState.copyWith(
+            isLoading: false,
+            errorMessage: 'Failed to load device details: \${e.toString()}',
+          ),
+        ));
       }
     }
   }
 
   Future<void> _onLoadWearableData(
     LoadWearableData event,
-    Emitter<DeviceState> emit,
+    Emitter<DeviceAppState> emit,
   ) async {
     try {
-      emit(DeviceLoading());
+      emit(state.copyWith(
+        wearableDataState: state.wearableDataState.copyWith(
+          isLoading: true,
+          errorMessage: null,
+        ),
+      ));
 
       // Получаем информацию об устройстве
       final device = await _bluetoothRepository.getDeviceById(event.deviceId);
       if (device == null) {
         if (!emit.isDone) {
-          emit(DeviceError('Device with ID ${event.deviceId} not found'));
+          emit(state.copyWith(
+            wearableDataState: state.wearableDataState.copyWith(
+              isLoading: false,
+              errorMessage: 'Device with ID \${event.deviceId} not found',
+            ),
+          ));
         }
         return;
       }
@@ -224,46 +323,126 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceState> {
       final wearableData = await _bluetoothRepository.getWearableData(event.deviceId);
       if (wearableData == null) {
         if (!emit.isDone) {
-          emit(DeviceError('No wearable data available for device ${device.displayName}. Make sure the device is connected.'));
+          emit(state.copyWith(
+            wearableDataState: state.wearableDataState.copyWith(
+              isLoading: false,
+              errorMessage: 'No wearable data available for device \${device.displayName}. Make sure the device is connected.',
+            ),
+          ));
         }
         return;
       }
 
       if (!emit.isDone) {
-        emit(WearableDataLoaded(device: device, wearableData: wearableData));
+        emit(state.copyWith(
+          wearableDataState: state.wearableDataState.copyWith(
+            isLoading: false,
+            device: device,
+            wearableData: wearableData,
+            errorMessage: null,
+          ),
+        ));
+
+        // Запускаем стрим данных, если нужно
+        if (event.startStreaming) {
+          _startWearableDataStream(event.deviceId, emit);
+        }
       }
     } catch (e) {
       if (!emit.isDone) {
-        emit(DeviceError('Failed to load wearable data: ${e.toString()}'));
+        emit(state.copyWith(
+          wearableDataState: state.wearableDataState.copyWith(
+            isLoading: false,
+            errorMessage: 'Failed to load wearable data: \${e.toString()}',
+          ),
+        ));
+      }
+    }
+  }
+
+  void _startWearableDataStream(String deviceId, Emitter<DeviceAppState> emit) {
+    _wearableDataSubscription?.cancel();
+    
+    _wearableDataSubscription = _bluetoothRepository
+        .getWearableDataStream(deviceId)
+        .listen(
+      (wearableData) {
+        if (!emit.isDone) {
+          emit(state.copyWith(
+            wearableDataState: state.wearableDataState.copyWith(
+              wearableData: wearableData,
+              isStreaming: true,
+            ),
+          ));
+        }
+      },
+      onError: (error) {
+        if (!emit.isDone) {
+          emit(state.copyWith(
+            wearableDataState: state.wearableDataState.copyWith(
+              isStreaming: false,
+              errorMessage: 'Data stream error: \${error.toString()}',
+            ),
+          ));
+        }
+      },
+    );
+  }
+
+  Future<void> _onRefreshConnectedDevices(
+    RefreshConnectedDevices event,
+    Emitter<DeviceAppState> emit,
+  ) async {
+    try {
+      final connectedDevices = await _bluetoothRepository.getConnectedDevices();
+      if (!emit.isDone) {
+        emit(state.copyWith(
+          searchState: state.searchState.copyWith(
+            devices: connectedDevices,
+            isScanning: false,
+            errorMessage: null,
+          ),
+        ));
+      }
+    } catch (e) {
+      if (!emit.isDone) {
+        emit(state.copyWith(
+          searchState: state.searchState.copyWith(
+            errorMessage: 'Failed to refresh connected devices: \${e.toString()}',
+          ),
+        ));
       }
     }
   }
 
   Future<void> _onRequestBluetoothPermissions(
     RequestBluetoothPermissions event,
-    Emitter<DeviceState> emit,
+    Emitter<DeviceAppState> emit,
   ) async {
     try {
-      emit(DeviceLoading());
-
       final granted = await _bluetoothRepository.requestPermissions();
       if (!emit.isDone) {
-        if (granted) {
-          emit(DeviceInitial());
-        } else {
-          emit(DevicePermissionRequired('Bluetooth permissions were denied'));
-        }
+        emit(state.copyWith(
+          searchState: state.searchState.copyWith(
+            hasPermissions: granted,
+            errorMessage: granted ? null : 'Bluetooth permissions were denied',
+          ),
+        ));
       }
     } catch (e) {
       if (!emit.isDone) {
-        emit(DeviceError('Failed to request permissions: ${e.toString()}'));
+        emit(state.copyWith(
+          searchState: state.searchState.copyWith(
+            errorMessage: 'Failed to request permissions: \${e.toString()}',
+          ),
+        ));
       }
     }
   }
 
   @override
   Future<void> close() {
-    _scanSubscription?.cancel();
+    _wearableDataSubscription?.cancel();
     return super.close();
   }
 }

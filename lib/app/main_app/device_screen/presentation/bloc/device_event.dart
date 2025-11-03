@@ -32,8 +32,9 @@ class LoadDeviceDetails extends DeviceEvent {
 
 class LoadWearableData extends DeviceEvent {
   final String deviceId;
+  final bool startStreaming;
 
-  LoadWearableData(this.deviceId);
+  LoadWearableData(this.deviceId, {this.startStreaming = false});
 }
 
 class RefreshConnectedDevices extends DeviceEvent {}

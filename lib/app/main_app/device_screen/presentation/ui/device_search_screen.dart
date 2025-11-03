@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../bloc/device_bloc.dart';
 import '../bloc/device_event.dart';
 import '../bloc/device_state.dart';
+import '../widgets/state_builders.dart';
 import '../../../shared/constants/app_colors.dart';
 import '../../../shared/widgets/custom_button.dart';
 import '../../domain/entities/bluetooth_device.dart';
@@ -33,9 +34,9 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         actions: [
-          BlocBuilder<DeviceBloc, DeviceState>(
-            builder: (context, state) {
-              if (state is DeviceScanning && state.isScanning) {
+          SearchStateBuilder(
+            builder: (context, searchState) {
+              if (searchState.isScanning) {
                 return IconButton(
                   onPressed: () {
                     context.read<DeviceBloc>().add(StopScanningDevices());
@@ -54,37 +55,51 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
           ),
         ],
       ),
-      body: BlocConsumer<DeviceBloc, DeviceState>(
-        listener: (context, state) {
-          if (state is DeviceError) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(state.message),
-                backgroundColor: AppColors.error,
+      body: MultiStateBuilder(
+        builder: (context, searchState, connectionState, detailsState, wearableDataState) {
+          return ConnectionStateListener(
+            listener: (context, connectionState) {
+              if (connectionState.errorMessage != null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(connectionState.errorMessage!),
+                    backgroundColor: AppColors.error,
+                  ),
+                );
+              } else if (connectionState.hasConnectedDevice) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Connected to ${connectionState.connectedDevice!.displayName}'),
+                    backgroundColor: AppColors.success,
+                  ),
+                );
+              }
+            },
+            child: SearchStateListener(
+              listener: (context, searchState) {
+                if (searchState.errorMessage != null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(searchState.errorMessage!),
+                      backgroundColor: AppColors.error,
+                    ),
+                  );
+                }
+              },
+              child: Column(
+                children: [
+                  _buildHeader(searchState),
+                  Expanded(child: _buildContent(searchState, connectionState)),
+                ],
               ),
-            );
-          } else if (state is DeviceConnected) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Connected to ${state.device.displayName}'),
-                backgroundColor: AppColors.success,
-              ),
-            );
-          }
-        },
-        builder: (context, state) {
-          return Column(
-            children: [
-              _buildHeader(state),
-              Expanded(child: _buildContent(state)),
-            ],
+            ),
           );
         },
       ),
     );
   }
 
-  Widget _buildHeader(DeviceState state) {
+  Widget _buildHeader(SearchState searchState) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: const BoxDecoration(
@@ -101,7 +116,7 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  _getStatusText(state),
+                  _getStatusText(searchState),
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w500,
@@ -109,7 +124,7 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
                   ),
                 ),
               ),
-              if (state is DeviceScanning && state.isScanning)
+              if (searchState.isScanning)
                 const SizedBox(
                   width: 20,
                   height: 20,
@@ -120,40 +135,38 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
                 ),
             ],
           ),
-          if (state is DeviceScanning)
-            const SizedBox(height: 8),
-          if (state is DeviceScanning)
-            Text(
-              '${state.devices.length} devices found',
-              style: const TextStyle(
-                fontSize: 14,
-                color: AppColors.textSecondary,
-              ),
+          const SizedBox(height: 8),
+          Text(
+            'Found ${searchState.devices.length} device(s)',
+            style: const TextStyle(
+              fontSize: 14,
+              color: AppColors.textSecondary,
             ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildContent(DeviceState state) {
-    if (state is DevicePermissionRequired) {
-      return _buildPermissionRequired(state);
-    } else if (state is DeviceBluetoothDisabled) {
-      return _buildBluetoothDisabled(state);
-    } else if (state is DeviceLoading) {
+  Widget _buildContent(SearchState searchState, DeviceConnectionState connectionState) {
+    if (searchState.needsPermissions) {
+      return _buildPermissionRequired(searchState);
+    } else if (searchState.needsBluetooth) {
+      return _buildBluetoothDisabled(searchState);
+    } else if (searchState.hasDevices) {
+      return _buildDeviceList(searchState, connectionState);
+    } else if (searchState.isScanning) {
       return const Center(
         child: CircularProgressIndicator(
           valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
         ),
       );
-    } else if (state is DeviceScanning) {
-      return _buildDeviceList(state.devices);
     } else {
       return _buildEmptyState();
     }
   }
 
-  Widget _buildPermissionRequired(DevicePermissionRequired state) {
+  Widget _buildPermissionRequired(SearchState searchState) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -176,7 +189,7 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              state.message,
+              searchState.errorMessage ?? 'Bluetooth permissions are required to scan for devices',
               style: const TextStyle(
                 fontSize: 16,
                 color: AppColors.textSecondary,
@@ -196,7 +209,7 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
     );
   }
 
-  Widget _buildBluetoothDisabled(DeviceBluetoothDisabled state) {
+  Widget _buildBluetoothDisabled(SearchState searchState) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -219,7 +232,7 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              state.message,
+              searchState.errorMessage ?? 'Please enable Bluetooth to scan for devices',
               style: const TextStyle(
                 fontSize: 16,
                 color: AppColors.textSecondary,
@@ -239,7 +252,8 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
     );
   }
 
-  Widget _buildDeviceList(List<BluetoothDevice> devices) {
+  Widget _buildDeviceList(SearchState searchState, DeviceConnectionState connectionState) {
+    final devices = searchState.devices;
     if (devices.isEmpty) {
       return _buildEmptyState();
     }
@@ -286,7 +300,7 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
               ],
             ),
           ),
-          ...mockDevices.map((device) => _buildDeviceCard(device, isMock: true)),
+          ...mockDevices.map((device) => _buildDeviceCard(device, connectionState, isMock: true)),
           const SizedBox(height: 16),
         ],
         
@@ -309,7 +323,7 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
               ],
             ),
           ),
-          ...realDevices.map((device) => _buildDeviceCard(device, isMock: false)),
+          ...realDevices.map((device) => _buildDeviceCard(device, connectionState, isMock: false)),
         ],
         
         // Если только mock устройства
@@ -404,7 +418,7 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
     );
   }
 
-  Widget _buildDeviceCard(BluetoothDevice device, {required bool isMock}) {
+  Widget _buildDeviceCard(BluetoothDevice device, DeviceConnectionState connectionState, {required bool isMock}) {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       elevation: 2,
@@ -491,7 +505,7 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
               ),
               Column(
                 children: [
-                  if (device.isConnected) ...[
+                  if (connectionState.isConnectedTo(device.id)) ...[
                     if (isMock)
                       Container(
                         padding: const EdgeInsets.all(8),
@@ -510,7 +524,19 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
                         Icons.bluetooth_connected,
                         color: AppColors.success,
                       ),
-                  ] else
+                  ] else if (connectionState.isConnectingTo(device.id))
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      child: const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+                        ),
+                      ),
+                    )
+                  else
                     IconButton(
                       onPressed: () {
                         context.read<DeviceBloc>().add(ConnectToDevice(device.id));
@@ -604,16 +630,14 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
     return AppColors.error;
   }
 
-  String _getStatusText(DeviceState state) {
-    if (state is DeviceScanning && state.isScanning) {
+  String _getStatusText(SearchState searchState) {
+    if (searchState.isScanning) {
       return 'Scanning for devices...';
-    } else if (state is DeviceScanning && !state.isScanning) {
+    } else if (searchState.hasDevices && !searchState.isScanning) {
       return 'Scan completed';
-    } else if (state is DeviceLoading) {
-      return 'Loading...';
-    } else if (state is DevicePermissionRequired) {
+    } else if (searchState.needsPermissions) {
       return 'Permissions required';
-    } else if (state is DeviceBluetoothDisabled) {
+    } else if (searchState.needsBluetooth) {
       return 'Bluetooth disabled';
     } else {
       return 'Ready to scan';
