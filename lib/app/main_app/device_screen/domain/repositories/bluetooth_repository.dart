@@ -1,4 +1,5 @@
 import '../entities/bluetooth_device.dart';
+import '../entities/wearable_data.dart';
 
 abstract class BluetoothRepository {
   /// Проверяет, включен ли Bluetooth
@@ -13,7 +14,7 @@ abstract class BluetoothRepository {
   /// Проверяет статус разрешений
   Future<bool> hasPermissions();
   
-  /// Начинает сканирование устройств
+  /// Начинает сканирование устройств (включая mock)
   Stream<List<BluetoothDevice>> scanForDevices({
     Duration timeout = const Duration(seconds: 30),
     bool withServices = false,
@@ -22,7 +23,7 @@ abstract class BluetoothRepository {
   /// Останавливает сканирование
   Future<void> stopScanning();
   
-  /// Подключается к устройству
+  /// Подключается к устройству (mock или real)
   Future<bool> connectToDevice(String deviceId);
   
   /// Отключается от устройства
@@ -36,4 +37,13 @@ abstract class BluetoothRepository {
   
   /// Получает детальную информацию об устройстве
   Future<Map<String, dynamic>> getDeviceDetails(String deviceId);
+  
+  /// Получает данные с носимого устройства (только для mock)
+  Future<WearableData?> getWearableData(String deviceId);
+  
+  /// Получает поток данных с носимого устройства
+  Stream<WearableData> getWearableDataStream(String deviceId);
+  
+  /// Проверяет, является ли устройство mock
+  bool isMockDevice(String deviceId);
 }

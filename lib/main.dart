@@ -11,6 +11,7 @@ import 'app/main_app/auth_screen/presentation/ui/register_screen.dart';
 import 'app/main_app/home_screen/presentation/ui/home_screen.dart';
 import 'app/main_app/device_screen/presentation/ui/device_search_screen.dart';
 import 'app/main_app/device_screen/presentation/ui/device_details_screen.dart';
+import 'app/main_app/device_screen/presentation/ui/wearable_data_screen.dart';
 import 'app/main_app/device_screen/presentation/bloc/device_bloc.dart';
 import 'app/main_app/shared/constants/app_colors.dart';
 
@@ -130,6 +131,14 @@ class WearableDevicesApp extends StatelessWidget {
           builder: (context, state) {
             final deviceId = state.pathParameters['deviceId']!;
             return DeviceDetailsScreen(deviceId: deviceId);
+          },
+        ),
+        GoRoute(
+          path: '/wearable-data/:deviceId',
+          name: 'wearable-data',
+          builder: (context, state) {
+            final deviceId = state.pathParameters['deviceId']!;
+            return WearableDataScreen(deviceId: deviceId);
           },
         ),
       ],

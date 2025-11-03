@@ -244,13 +244,120 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
       return _buildEmptyState();
     }
 
-    return ListView.builder(
+    // Разделяем устройства на mock и реальные
+    final mockDevices = devices.where((device) => device.id.startsWith('mock_')).toList();
+    final realDevices = devices.where((device) => !device.id.startsWith('mock_')).toList();
+
+    return ListView(
       padding: const EdgeInsets.all(16),
-      itemCount: devices.length,
-      itemBuilder: (context, index) {
-        final device = devices[index];
-        return _buildDeviceCard(device);
-      },
+      children: [
+        // Mock устройства (демо)
+        if (mockDevices.isNotEmpty) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(
+              children: [
+                const Icon(Icons.science, color: AppColors.warning, size: 20),
+                const SizedBox(width: 8),
+                const Text(
+                  'Demo Devices',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.warning,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AppColors.warning.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Text(
+                    'Simulated Data',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: AppColors.warning,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          ...mockDevices.map((device) => _buildDeviceCard(device, isMock: true)),
+          const SizedBox(height: 16),
+        ],
+        
+        // Реальные Bluetooth устройства
+        if (realDevices.isNotEmpty) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: const Row(
+              children: [
+                Icon(Icons.bluetooth, color: AppColors.primary, size: 20),
+                SizedBox(width: 8),
+                Text(
+                  'Bluetooth Devices',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          ...realDevices.map((device) => _buildDeviceCard(device, isMock: false)),
+        ],
+        
+        // Если только mock устройства
+        if (mockDevices.isNotEmpty && realDevices.isEmpty) ...[
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceLight,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.textSecondary.withValues(alpha: 0.3)),
+            ),
+            child: Column(
+              children: [
+                const Icon(Icons.bluetooth_searching, color: AppColors.textSecondary, size: 32),
+                const SizedBox(height: 8),
+                const Text(
+                  'No Real Bluetooth Devices Found',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Make sure your wearable device is in pairing mode.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Try the demo devices above to see how the app works!',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.warning,
+                    fontStyle: FontStyle.italic,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -297,7 +404,7 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
     );
   }
 
-  Widget _buildDeviceCard(BluetoothDevice device) {
+  Widget _buildDeviceCard(BluetoothDevice device, {required bool isMock}) {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       elevation: 2,
@@ -305,7 +412,13 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: () {
-          context.push('/device-details/${device.id}');
+          if (isMock && device.isConnected) {
+            // Если это подключенное mock устройство, переходим к данным
+            context.push('/wearable-data/${device.id}');
+          } else {
+            // Иначе переходим к деталям устройства
+            context.push('/device-details/${device.id}');
+          }
         },
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -317,13 +430,35 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      device.displayName,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            device.displayName,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        if (isMock)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: AppColors.warning.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              'DEMO',
+                              style: TextStyle(
+                                fontSize: 8,
+                                color: AppColors.warning,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -356,21 +491,36 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
               ),
               Column(
                 children: [
-                  if (device.isConnected)
-                    const Icon(
-                      Icons.bluetooth_connected,
-                      color: AppColors.success,
-                    )
-                  else
+                  if (device.isConnected) ...[
+                    if (isMock)
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: AppColors.success.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(
+                          Icons.analytics,
+                          color: AppColors.success,
+                          size: 20,
+                        ),
+                      )
+                    else
+                      const Icon(
+                        Icons.bluetooth_connected,
+                        color: AppColors.success,
+                      ),
+                  ] else
                     IconButton(
                       onPressed: () {
                         context.read<DeviceBloc>().add(ConnectToDevice(device.id));
                       },
-                      icon: const Icon(
-                        Icons.bluetooth,
+                      icon: Icon(
+                        isMock ? Icons.play_arrow : Icons.bluetooth,
                         color: AppColors.primary,
                       ),
                     ),
+                  const SizedBox(height: 4),
                   if (device.isWearableDevice)
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),

@@ -30,6 +30,12 @@ class LoadDeviceDetails extends DeviceEvent {
   LoadDeviceDetails(this.deviceId);
 }
 
+class LoadWearableData extends DeviceEvent {
+  final String deviceId;
+
+  LoadWearableData(this.deviceId);
+}
+
 class RefreshConnectedDevices extends DeviceEvent {}
 
 class RequestBluetoothPermissions extends DeviceEvent {}

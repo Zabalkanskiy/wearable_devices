@@ -17,6 +17,7 @@ import '../../device_screen/presentation/bloc/device_bloc.dart';
 import '../../sources/auth_source/auth_source.dart';
 import '../../sources/storage_source/storage_source.dart';
 import '../../sources/bluetooth_source/bluetooth_source.dart';
+import '../../sources/mock_device_source/mock_device_source.dart';
 
 final GetIt getIt = GetIt.instance;
 
@@ -25,6 +26,7 @@ Future<void> configureDependencies() async {
   getIt.registerLazySingleton<StorageSource>(() => StorageSource());
   getIt.registerLazySingleton<AuthSource>(() => AuthSource(getIt<StorageSource>()));
   getIt.registerLazySingleton<BluetoothSource>(() => BluetoothSource());
+  getIt.registerLazySingleton<MockDeviceSource>(() => MockDeviceSource());
 
   // Repositories
   getIt.registerLazySingleton<AuthRepository>(
@@ -43,6 +45,7 @@ Future<void> configureDependencies() async {
   getIt.registerLazySingleton<BluetoothRepository>(
     () => BluetoothRepositoryImpl(
       getIt<BluetoothSource>(),
+      getIt<MockDeviceSource>(),
     ),
   );
 

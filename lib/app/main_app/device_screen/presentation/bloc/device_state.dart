@@ -1,4 +1,5 @@
 import '../../domain/entities/bluetooth_device.dart';
+import '../../domain/entities/wearable_data.dart';
 
 abstract class DeviceState {}
 
@@ -53,6 +54,16 @@ class DeviceDetailsLoaded extends DeviceState {
   DeviceDetailsLoaded({
     required this.device,
     required this.details,
+  });
+}
+
+class WearableDataLoaded extends DeviceState {
+  final BluetoothDevice device;
+  final WearableData wearableData;
+
+  WearableDataLoaded({
+    required this.device,
+    required this.wearableData,
   });
 }
 

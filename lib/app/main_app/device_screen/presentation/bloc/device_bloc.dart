@@ -31,6 +31,7 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceState> {
     on<ConnectToDevice>(_onConnectToDevice);
     on<DisconnectFromDevice>(_onDisconnectFromDevice);
     on<LoadDeviceDetails>(_onLoadDeviceDetails);
+    on<LoadWearableData>(_onLoadWearableData);
     on<RefreshConnectedDevices>(_onRefreshConnectedDevices);
     on<RequestBluetoothPermissions>(_onRequestBluetoothPermissions);
   }
@@ -183,6 +184,37 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceState> {
     } catch (e) {
       if (!emit.isDone) {
         emit(DeviceError('Failed to refresh connected devices: ${e.toString()}'));
+      }
+    }
+  }
+
+  Future<void> _onLoadWearableData(
+    LoadWearableData event,
+    Emitter<DeviceState> emit,
+  ) async {
+    try {
+      emit(DeviceLoading());
+
+      // Получаем информацию об устройстве
+      final device = await _bluetoothRepository.getDeviceById(event.deviceId);
+      if (device == null) {
+        emit(DeviceError('Device not found'));
+        return;
+      }
+
+      // Получаем данные с носимого устройства
+      final wearableData = await _bluetoothRepository.getWearableData(event.deviceId);
+      if (wearableData == null) {
+        emit(DeviceError('No wearable data available for this device'));
+        return;
+      }
+
+      if (!emit.isDone) {
+        emit(WearableDataLoaded(device: device, wearableData: wearableData));
+      }
+    } catch (e) {
+      if (!emit.isDone) {
+        emit(DeviceError('Failed to load wearable data: ${e.toString()}'));
       }
     }
   }

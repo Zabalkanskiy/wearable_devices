@@ -6,6 +6,7 @@ import '../bloc/device_state.dart';
 import '../../../shared/constants/app_colors.dart';
 import '../../../shared/widgets/custom_button.dart';
 import '../../domain/entities/bluetooth_device.dart';
+import 'wearable_data_screen.dart';
 
 class DeviceDetailsScreen extends StatefulWidget {
   final String deviceId;
@@ -184,6 +185,8 @@ class _DeviceDetailsScreenState extends State<DeviceDetailsScreen> {
   }
 
   Widget _buildConnectionSection(BluetoothDevice device) {
+    final isMockDevice = device.id.startsWith('mock_');
+    
     return Card(
       elevation: 2,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -201,20 +204,36 @@ class _DeviceDetailsScreenState extends State<DeviceDetailsScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            if (device.isConnected)
+            if (device.isConnected) ...[
+              if (isMockDevice) ...[
+                CustomButton(
+                  text: 'View Wearable Data',
+                  onPressed: () {
+                    Navigator.of(context).pushReplacement(
+                      MaterialPageRoute(
+                        builder: (context) => WearableDataScreen(deviceId: device.id),
+                      ),
+                    );
+                  },
+                  icon: Icons.analytics,
+                  backgroundColor: AppColors.success,
+                ),
+                const SizedBox(height: 12),
+              ],
               CustomButton(
                 text: 'Disconnect',
                 onPressed: () {
                   context.read<DeviceBloc>().add(DisconnectFromDevice(device.id));
                 },
                 backgroundColor: AppColors.error,
-              )
-            else
+              ),
+            ] else
               CustomButton(
-                text: 'Connect',
+                text: isMockDevice ? 'Start Demo' : 'Connect',
                 onPressed: () {
                   context.read<DeviceBloc>().add(ConnectToDevice(device.id));
                 },
+                icon: isMockDevice ? Icons.play_arrow : Icons.bluetooth,
               ),
           ],
         ),
