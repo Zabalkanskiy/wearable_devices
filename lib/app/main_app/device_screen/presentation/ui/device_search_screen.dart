@@ -67,12 +67,12 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
                   ),
                 );
               } else if (connectionState.hasConnectedDevice) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Connected to ${connectionState.connectedDevice!.displayName}'),
-                    backgroundColor: AppColors.success,
-                  ),
-                );
+                // ScaffoldMessenger.of(context).showSnackBar(
+                //   SnackBar(
+                //     content: Text('Connected to ${connectionState.connectedDevice!.displayName}'),
+                //     backgroundColor: AppColors.success,
+                //   ),
+                // );
               }
             },
             child: SearchStateListener(
