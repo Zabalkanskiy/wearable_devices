@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:wearable_devices/app/main_app/initial_screen/presentation/ui/initial_screen.dart';
 import 'app/main_app/shared/utils/dependency_injection.dart';
 import 'app/main_app/auth_screen/presentation/bloc/auth_bloc.dart';
 import 'app/main_app/auth_screen/presentation/bloc/auth_event.dart';
@@ -82,19 +83,27 @@ class WearableDevicesApp extends StatelessWidget {
 
   GoRouter _createRouter(BuildContext context) {
     return GoRouter(
-      initialLocation: '/auth',
+      initialLocation: '/', // Начинаем с Splash Screen
       redirect: (context, state) {
         final authBloc = BlocProvider.of<AuthBloc>(context);
         final authState = authBloc.state;
         
+        final isSplashRoute = state.matchedLocation == '/';
         final isAuthRoute = state.matchedLocation == '/auth';
         final isRegisterRoute = state.matchedLocation == '/register';
         final isAuthenticated = authState is AuthAuthenticated;
         
+        // Если это начальная загрузка и мы на splash экране, остаемся там
+        if (isSplashRoute) {
+          return null; // Позволяем Splash Screen самому решать куда перенаправить
+        }
+        
+        // Если пользователь не аутентифицирован и пытается попасть на защищенные страницы
         if (!isAuthenticated && !isAuthRoute && !isRegisterRoute) {
           return '/auth';
         }
         
+        // Если пользователь аутентифицирован и пытается попасть на страницы авторизации
         if (isAuthenticated && (isAuthRoute || isRegisterRoute)) {
           return '/home';
         }
@@ -105,6 +114,11 @@ class WearableDevicesApp extends StatelessWidget {
         BlocProvider.of<AuthBloc>(context).stream,
       ),
       routes: [
+        GoRoute(
+          path: '/',
+          name: 'splash',
+          builder: (context, state) => const InitialScreen(),
+        ),
         GoRoute(
           path: '/auth',
           name: 'auth',

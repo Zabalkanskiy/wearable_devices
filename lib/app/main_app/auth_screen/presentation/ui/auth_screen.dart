@@ -68,7 +68,6 @@ class _AuthScreenState extends State<AuthScreen> {
                     const SizedBox(height: 16),
                     _buildRegisterLink(),
                     const SizedBox(height: 24),
-                    _buildTestCredentials(),
                   ],
                 ),
               ),
@@ -191,41 +190,6 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
-  Widget _buildTestCredentials() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceLight,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.textSecondary.withValues(alpha: 0.3)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Test Credentials:',
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Email: test@example.com',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: AppColors.textSecondary,
-                ),
-          ),
-          Text(
-            'Password: password123',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: AppColors.textSecondary,
-                ),
-          ),
-        ],
-      ),
-    );
-  }
 
   void _handleLogin() {
     if (_formKey.currentState?.validate() ?? false) {
