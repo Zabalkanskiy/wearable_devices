@@ -78,9 +78,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 24),
                 
-                // Секция подключенного устройства
-                if (state.connectionState.hasConnectedDevice)
-                  _buildConnectedDeviceSection(state.connectionState.connectedDevice!),
+                // Секция подключенных устройств
+                if (state.connectionState.hasConnectedDevices)
+                  _buildConnectedDevicesSection(state.connectionState.connectedDevices),
                 
                 // Секция сохраненных устройств
                 if (state.savedDevicesState.hasSavedDevices)
@@ -126,22 +126,71 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildConnectedDeviceSection(BluetoothDevice device) {
+  Widget _buildConnectedDevicesSection(List<BluetoothDevice> connectedDevices) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Connected Device',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: AppColors.textPrimary,
-          ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Connected Devices (${connectedDevices.length})',
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            if (connectedDevices.length > 1)
+              TextButton(
+                onPressed: () {
+                  _showDisconnectAllDialog(context, connectedDevices);
+                },
+                child: const Text(
+                  'Disconnect All',
+                  style: TextStyle(color: AppColors.error),
+                ),
+              ),
+          ],
         ),
         const SizedBox(height: 12),
-        _buildDeviceCard(device, isConnected: true),
+        ...connectedDevices.map((device) => _buildDeviceCard(
+          device, 
+          isConnected: true,
+          showDisconnectButton: true,
+        )),
         const SizedBox(height: 24),
       ],
+    );
+  }
+
+  void _showDisconnectAllDialog(BuildContext context, List<BluetoothDevice> devices) {
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          title: const Text('Disconnect All Devices'),
+          content: Text('Are you sure you want to disconnect all ${devices.length} devices?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                for (final device in devices) {
+                  context.read<DeviceBloc>().add(DisconnectFromDevice(device.id));
+                }
+              },
+              child: const Text(
+                'Disconnect All',
+                style: TextStyle(color: AppColors.error),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -182,7 +231,11 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildDeviceCard(BluetoothDevice device, {bool isConnected = false, bool isConnecting = false}) {
+  Widget _buildDeviceCard(BluetoothDevice device, {
+    bool isConnected = false, 
+    bool isConnecting = false,
+    bool showDisconnectButton = false,
+  }) {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       elevation: 2,
@@ -273,7 +326,37 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               Column(
                 children: [
-                  if (isConnected)
+                  if (isConnected && showDisconnectButton)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: AppColors.success.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(
+                            device.id.startsWith('mock_') ? Icons.analytics : Icons.bluetooth_connected,
+                            color: AppColors.success,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          onPressed: () {
+                            _showDisconnectDialog(context, device);
+                          },
+                          icon: const Icon(
+                            Icons.close,
+                            color: AppColors.error,
+                            size: 20,
+                          ),
+                          tooltip: 'Disconnect',
+                        ),
+                      ],
+                    )
+                  else if (isConnected)
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
@@ -331,6 +414,34 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  void _showDisconnectDialog(BuildContext context, BluetoothDevice device) {
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          title: const Text('Disconnect Device'),
+          content: Text('Are you sure you want to disconnect from ${device.displayName}?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                context.read<DeviceBloc>().add(DisconnectFromDevice(device.id));
+              },
+              child: const Text(
+                'Disconnect',
+                style: TextStyle(color: AppColors.error),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 

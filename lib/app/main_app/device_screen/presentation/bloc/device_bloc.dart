@@ -175,9 +175,7 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceAppState> {
   ) async {
     try {
       emit(state.copyWith(
-        connectionState: state.connectionState.copyWith(
-          isConnecting: true,
-          connectingDeviceId: event.deviceId,
+        connectionState: state.connectionState.setConnecting(event.deviceId, true).copyWith(
           errorMessage: null,
         ),
       ));
@@ -191,16 +189,13 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceAppState> {
             
             // Сохраняем сессию подключенного устройства
             try {
-              await _deviceSessionService.saveConnectedDevice(connectedDevice);
+              await _deviceSessionService.addConnectedDevice(connectedDevice);
             } catch (e) {
               print('Failed to save device session: $e');
             }
             
             emit(state.copyWith(
-              connectionState: state.connectionState.copyWith(
-                isConnecting: false,
-                connectingDeviceId: null,
-                connectedDevice: connectedDevice,
+              connectionState: state.connectionState.addConnectedDevice(connectedDevice).copyWith(
                 errorMessage: null,
               ),
               savedDevicesState: state.savedDevicesState.copyWith(
@@ -209,18 +204,14 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceAppState> {
             ));
           } else {
             emit(state.copyWith(
-              connectionState: state.connectionState.copyWith(
-                isConnecting: false,
-                connectingDeviceId: null,
+              connectionState: state.connectionState.setConnecting(event.deviceId, false).copyWith(
                 errorMessage: 'Device not found after connection',
               ),
             ));
           }
         } else {
           emit(state.copyWith(
-            connectionState: state.connectionState.copyWith(
-              isConnecting: false,
-              connectingDeviceId: null,
+            connectionState: state.connectionState.setConnecting(event.deviceId, false).copyWith(
               errorMessage: 'Failed to connect to device',
             ),
           ));
@@ -229,9 +220,7 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceAppState> {
     } catch (e) {
       if (!emit.isDone) {
         emit(state.copyWith(
-          connectionState: state.connectionState.copyWith(
-            isConnecting: false,
-            connectingDeviceId: null,
+          connectionState: state.connectionState.setConnecting(event.deviceId, false).copyWith(
             errorMessage: 'Connection failed: ${e.toString()}',
           ),
         ));
@@ -249,21 +238,21 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceAppState> {
       final success = await _bluetoothRepository.disconnectFromDevice(event.deviceId);
       if (!emit.isDone) {
         if (success) {
-          // Удаляем сессию при отключении
+          // Удаляем сессию при отключении только если это было последнее подключенное устройство
+          final wasLastConnected = state.savedDevicesState.lastConnectedDevice?.id == event.deviceId;
           try {
-            await _deviceSessionService.removeConnectedDevice(event.deviceId);
+            await _deviceSessionService.removeConnectedDeviceFromList(event.deviceId);
           } catch (e) {
             print('Failed to remove device session: $e');
           }
           
           emit(state.copyWith(
-            connectionState: state.connectionState.copyWith(
-              connectedDevice: null,
+            connectionState: state.connectionState.removeConnectedDevice(event.deviceId).copyWith(
               errorMessage: null,
             ),
-            savedDevicesState: state.savedDevicesState.copyWith(
-              lastConnectedDevice: null,
-            ),
+            savedDevicesState: wasLastConnected 
+              ? state.savedDevicesState.copyWith(lastConnectedDevice: null)
+              : state.savedDevicesState,
             wearableDataState: WearableDataState.initial(),
           ));
         } else {
@@ -485,6 +474,7 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceAppState> {
 
       final savedDevices = await _deviceSessionService.getSavedDevices();
       final lastConnectedDevice = await _deviceSessionService.getLastConnectedDevice();
+      final connectedDevices = await _deviceSessionService.getConnectedDevices();
 
       if (!emit.isDone) {
         emit(state.copyWith(
@@ -493,6 +483,9 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceAppState> {
             savedDevices: savedDevices,
             lastConnectedDevice: lastConnectedDevice,
             errorMessage: null,
+          ),
+          connectionState: state.connectionState.copyWith(
+            connectedDevices: connectedDevices,
           ),
         ));
       }
@@ -579,9 +572,7 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceAppState> {
         if (hasPermissions && isBluetoothEnabled) {
           // Пытаемся подключиться к последнему устройству
           emit(state.copyWith(
-            connectionState: state.connectionState.copyWith(
-              isConnecting: true,
-              connectingDeviceId: lastConnectedDevice.id,
+            connectionState: state.connectionState.setConnecting(lastConnectedDevice.id, true).copyWith(
               errorMessage: null,
             ),
           ));
@@ -595,10 +586,7 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceAppState> {
                 final connectedDevice = device.copyWith(isConnected: true);
                 
                 emit(state.copyWith(
-                  connectionState: state.connectionState.copyWith(
-                    isConnecting: false,
-                    connectingDeviceId: null,
-                    connectedDevice: connectedDevice,
+                  connectionState: state.connectionState.addConnectedDevice(connectedDevice).copyWith(
                     errorMessage: null,
                   ),
                   savedDevicesState: state.savedDevicesState.copyWith(
@@ -607,18 +595,14 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceAppState> {
                 ));
               } else {
                 emit(state.copyWith(
-                  connectionState: state.connectionState.copyWith(
-                    isConnecting: false,
-                    connectingDeviceId: null,
+                  connectionState: state.connectionState.setConnecting(lastConnectedDevice.id, false).copyWith(
                     errorMessage: 'Previously connected device not found',
                   ),
                 ));
               }
             } else {
               emit(state.copyWith(
-                connectionState: state.connectionState.copyWith(
-                  isConnecting: false,
-                  connectingDeviceId: null,
+                connectionState: state.connectionState.setConnecting(lastConnectedDevice.id, false).copyWith(
                   errorMessage: 'Failed to auto-connect to saved device',
                 ),
               ));
@@ -630,13 +614,12 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceAppState> {
       if (!emit.isDone) {
         emit(state.copyWith(
           connectionState: state.connectionState.copyWith(
-            isConnecting: false,
-            connectingDeviceId: null,
             errorMessage: 'Auto-connect failed: ${e.toString()}',
           ),
         ));
       }
     }
+
   }
 
   @override

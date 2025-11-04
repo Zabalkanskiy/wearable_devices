@@ -97,48 +97,99 @@ class SearchState {
   bool get hasDevices => devices.isNotEmpty;
 }
 
-// Состояние подключения
+// Состояние подключения (поддержка множественных подключений)
 class DeviceConnectionState {
-  final BluetoothDevice? connectedDevice;
-  final String? connectingDeviceId;
-  final bool isConnecting;
+  final List<BluetoothDevice> connectedDevices;
+  final Map<String, bool> connectingDevices; // deviceId -> isConnecting
   final String? errorMessage;
 
   const DeviceConnectionState({
-    this.connectedDevice,
-    this.connectingDeviceId,
-    required this.isConnecting,
+    required this.connectedDevices,
+    required this.connectingDevices,
     this.errorMessage,
   });
 
   DeviceConnectionState copyWith({
-    BluetoothDevice? connectedDevice,
-    String? connectingDeviceId,
-    bool? isConnecting,
+    List<BluetoothDevice>? connectedDevices,
+    Map<String, bool>? connectingDevices,
     String? errorMessage,
   }) {
     return DeviceConnectionState(
-      connectedDevice: connectedDevice,
-      connectingDeviceId: connectingDeviceId,
-      isConnecting: isConnecting ?? this.isConnecting,
+      connectedDevices: connectedDevices ?? this.connectedDevices,
+      connectingDevices: connectingDevices ?? this.connectingDevices,
       errorMessage: errorMessage,
     );
   }
 
   factory DeviceConnectionState.initial() {
-    return const DeviceConnectionState(isConnecting: false);
+    return const DeviceConnectionState(
+      connectedDevices: [],
+      connectingDevices: {},
+    );
   }
 
   // Вспомогательные геттеры
-  bool get hasConnectedDevice => connectedDevice != null;
-  bool get isConnectingToDevice => isConnecting && connectingDeviceId != null;
+  bool get hasConnectedDevices => connectedDevices.isNotEmpty;
+  
+  // Для обратной совместимости - возвращает первое подключенное устройство
+  BluetoothDevice? get connectedDevice => connectedDevices.isNotEmpty ? connectedDevices.first : null;
+  bool get hasConnectedDevice => connectedDevices.isNotEmpty;
   
   bool isConnectingTo(String deviceId) {
-    return isConnecting && connectingDeviceId == deviceId;
+    return connectingDevices[deviceId] ?? false;
   }
   
   bool isConnectedTo(String deviceId) {
-    return connectedDevice?.id == deviceId;
+    return connectedDevices.any((device) => device.id == deviceId);
+  }
+
+  BluetoothDevice? getConnectedDevice(String deviceId) {
+    try {
+      return connectedDevices.firstWhere((device) => device.id == deviceId);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // Добавить подключенное устройство
+  DeviceConnectionState addConnectedDevice(BluetoothDevice device) {
+    final updatedDevices = List<BluetoothDevice>.from(connectedDevices);
+    
+    // Удаляем если уже есть (обновляем)
+    updatedDevices.removeWhere((d) => d.id == device.id);
+    updatedDevices.add(device);
+    
+    final updatedConnecting = Map<String, bool>.from(connectingDevices);
+    updatedConnecting.remove(device.id);
+    
+    return copyWith(
+      connectedDevices: updatedDevices,
+      connectingDevices: updatedConnecting,
+    );
+  }
+
+  // Удалить подключенное устройство
+  DeviceConnectionState removeConnectedDevice(String deviceId) {
+    final updatedDevices = connectedDevices.where((device) => device.id != deviceId).toList();
+    final updatedConnecting = Map<String, bool>.from(connectingDevices);
+    updatedConnecting.remove(deviceId);
+    
+    return copyWith(
+      connectedDevices: updatedDevices,
+      connectingDevices: updatedConnecting,
+    );
+  }
+
+  // Установить состояние подключения
+  DeviceConnectionState setConnecting(String deviceId, bool isConnecting) {
+    final updatedConnecting = Map<String, bool>.from(connectingDevices);
+    if (isConnecting) {
+      updatedConnecting[deviceId] = true;
+    } else {
+      updatedConnecting.remove(deviceId);
+    }
+    
+    return copyWith(connectingDevices: updatedConnecting);
   }
 }
 
