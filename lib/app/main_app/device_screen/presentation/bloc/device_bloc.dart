@@ -232,7 +232,8 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceAppState> {
               connectedDevice: null,
               errorMessage: null,
             ),
-            detailsState: DetailsState.initial(),
+            // НЕ сбрасываем detailsState - оставляем данные об устройстве
+            // detailsState остается как есть, показывая информацию об отключенном устройстве
             wearableDataState: WearableDataState.initial(),
           ));
         } else {
@@ -247,7 +248,7 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceAppState> {
       if (!emit.isDone) {
         emit(state.copyWith(
           connectionState: state.connectionState.copyWith(
-            errorMessage: 'Disconnection failed: \${e.toString()}',
+            errorMessage: 'Disconnection failed: ${e.toString()}',
           ),
         ));
       }
