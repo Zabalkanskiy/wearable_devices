@@ -75,6 +75,24 @@ class WearableDataStateBuilder extends StatelessWidget {
   }
 }
 
+// Виджет для чтения состояния сохраненных устройств
+class SavedDevicesStateBuilder extends StatelessWidget {
+  final Widget Function(BuildContext context, SavedDevicesState savedDevicesState) builder;
+
+  const SavedDevicesStateBuilder({
+    super.key,
+    required this.builder,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<DeviceBloc, DeviceAppState>(
+      buildWhen: (previous, current) => previous.savedDevicesState != current.savedDevicesState,
+      builder: (context, state) => builder(context, state.savedDevicesState),
+    );
+  }
+}
+
 // Комбинированный виджет для чтения нескольких состояний одновременно
 class MultiStateBuilder extends StatelessWidget {
   final Widget Function(
@@ -83,6 +101,7 @@ class MultiStateBuilder extends StatelessWidget {
     DeviceConnectionState connectionState,
     DetailsState detailsState,
     WearableDataState wearableDataState,
+    SavedDevicesState savedDevicesState,
   ) builder;
 
   const MultiStateBuilder({
@@ -99,6 +118,7 @@ class MultiStateBuilder extends StatelessWidget {
         state.connectionState,
         state.detailsState,
         state.wearableDataState,
+        state.savedDevicesState,
       ),
     );
   }

@@ -1,3 +1,5 @@
+import 'package:wearable_devices/app/main_app/device_screen/domain/entities/bluetooth_device.dart';
+
 abstract class DeviceEvent {}
 
 class StartScanningDevices extends DeviceEvent {
@@ -40,3 +42,19 @@ class LoadWearableData extends DeviceEvent {
 class RefreshConnectedDevices extends DeviceEvent {}
 
 class RequestBluetoothPermissions extends DeviceEvent {}
+
+class LoadSavedDevices extends DeviceEvent {}
+
+class SaveDeviceSession extends DeviceEvent {
+  final BluetoothDevice device;
+
+  SaveDeviceSession(this.device);
+}
+
+class RemoveDeviceSession extends DeviceEvent {
+  final String deviceId;
+
+  RemoveDeviceSession(this.deviceId);
+}
+
+class AutoConnectToSavedDevices extends DeviceEvent {}

@@ -5,6 +5,7 @@ import '../../domain/usecases/scan_devices_usecase.dart';
 import '../../domain/usecases/connect_device_usecase.dart';
 import '../../domain/usecases/get_device_details_usecase.dart';
 import '../../domain/repositories/bluetooth_repository.dart';
+import '../../data/services/device_session_service.dart';
 import 'device_event.dart';
 import 'device_state.dart';
 
@@ -13,6 +14,7 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceAppState> {
   final ConnectDeviceUseCase _connectDeviceUseCase;
   final GetDeviceDetailsUseCase _getDeviceDetailsUseCase;
   final BluetoothRepository _bluetoothRepository;
+  final DeviceSessionService _deviceSessionService;
 
   StreamSubscription? _wearableDataSubscription;
 
@@ -21,10 +23,12 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceAppState> {
     required ConnectDeviceUseCase connectDeviceUseCase,
     required GetDeviceDetailsUseCase getDeviceDetailsUseCase,
     required BluetoothRepository bluetoothRepository,
+    required DeviceSessionService deviceSessionService,
   })  : _scanDevicesUseCase = scanDevicesUseCase,
         _connectDeviceUseCase = connectDeviceUseCase,
         _getDeviceDetailsUseCase = getDeviceDetailsUseCase,
         _bluetoothRepository = bluetoothRepository,
+        _deviceSessionService = deviceSessionService,
         super(DeviceAppState.initial()) {
     on<StartScanningDevices>(_onStartScanningDevices);
     on<StopScanningDevices>(_onStopScanningDevices);
@@ -34,6 +38,10 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceAppState> {
     on<LoadWearableData>(_onLoadWearableData);
     on<RefreshConnectedDevices>(_onRefreshConnectedDevices);
     on<RequestBluetoothPermissions>(_onRequestBluetoothPermissions);
+    on<LoadSavedDevices>(_onLoadSavedDevices);
+    on<SaveDeviceSession>(_onSaveDeviceSession);
+    on<RemoveDeviceSession>(_onRemoveDeviceSession);
+    on<AutoConnectToSavedDevices>(_onAutoConnectToSavedDevices);
   }
 
   Future<void> _onStartScanningDevices(
@@ -179,12 +187,24 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceAppState> {
         if (success) {
           final device = await _bluetoothRepository.getDeviceById(event.deviceId);
           if (device != null) {
+            final connectedDevice = device.copyWith(isConnected: true);
+            
+            // Сохраняем сессию подключенного устройства
+            try {
+              await _deviceSessionService.saveConnectedDevice(connectedDevice);
+            } catch (e) {
+              print('Failed to save device session: $e');
+            }
+            
             emit(state.copyWith(
               connectionState: state.connectionState.copyWith(
                 isConnecting: false,
                 connectingDeviceId: null,
-                connectedDevice: device.copyWith(isConnected: true),
+                connectedDevice: connectedDevice,
                 errorMessage: null,
+              ),
+              savedDevicesState: state.savedDevicesState.copyWith(
+                lastConnectedDevice: connectedDevice,
               ),
             ));
           } else {
@@ -212,12 +232,14 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceAppState> {
           connectionState: state.connectionState.copyWith(
             isConnecting: false,
             connectingDeviceId: null,
-            errorMessage: 'Connection failed: \${e.toString()}',
+            errorMessage: 'Connection failed: ${e.toString()}',
           ),
         ));
       }
     }
   }
+
+
 
   Future<void> _onDisconnectFromDevice(
     DisconnectFromDevice event,
@@ -227,13 +249,21 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceAppState> {
       final success = await _bluetoothRepository.disconnectFromDevice(event.deviceId);
       if (!emit.isDone) {
         if (success) {
+          // Удаляем сессию при отключении
+          try {
+            await _deviceSessionService.removeConnectedDevice(event.deviceId);
+          } catch (e) {
+            print('Failed to remove device session: $e');
+          }
+          
           emit(state.copyWith(
             connectionState: state.connectionState.copyWith(
               connectedDevice: null,
               errorMessage: null,
             ),
-            // НЕ сбрасываем detailsState - оставляем данные об устройстве
-            // detailsState остается как есть, показывая информацию об отключенном устройстве
+            savedDevicesState: state.savedDevicesState.copyWith(
+              lastConnectedDevice: null,
+            ),
             wearableDataState: WearableDataState.initial(),
           ));
         } else {
@@ -435,6 +465,174 @@ class DeviceBloc extends Bloc<DeviceEvent, DeviceAppState> {
         emit(state.copyWith(
           searchState: state.searchState.copyWith(
             errorMessage: 'Failed to request permissions: \${e.toString()}',
+          ),
+        ));
+      }
+    }
+  }
+
+  Future<void> _onLoadSavedDevices(
+    LoadSavedDevices event,
+    Emitter<DeviceAppState> emit,
+  ) async {
+    try {
+      emit(state.copyWith(
+        savedDevicesState: state.savedDevicesState.copyWith(
+          isLoading: true,
+          errorMessage: null,
+        ),
+      ));
+
+      final savedDevices = await _deviceSessionService.getSavedDevices();
+      final lastConnectedDevice = await _deviceSessionService.getLastConnectedDevice();
+
+      if (!emit.isDone) {
+        emit(state.copyWith(
+          savedDevicesState: state.savedDevicesState.copyWith(
+            isLoading: false,
+            savedDevices: savedDevices,
+            lastConnectedDevice: lastConnectedDevice,
+            errorMessage: null,
+          ),
+        ));
+      }
+    } catch (e) {
+      if (!emit.isDone) {
+        emit(state.copyWith(
+          savedDevicesState: state.savedDevicesState.copyWith(
+            isLoading: false,
+            errorMessage: 'Failed to load saved devices: ${e.toString()}',
+          ),
+        ));
+      }
+    }
+  }
+
+  Future<void> _onSaveDeviceSession(
+    SaveDeviceSession event,
+    Emitter<DeviceAppState> emit,
+  ) async {
+    try {
+      await _deviceSessionService.saveConnectedDevice(event.device);
+      
+      if (!emit.isDone) {
+        final savedDevices = await _deviceSessionService.getSavedDevices();
+        emit(state.copyWith(
+          savedDevicesState: state.savedDevicesState.copyWith(
+            savedDevices: savedDevices,
+            lastConnectedDevice: event.device,
+          ),
+        ));
+      }
+    } catch (e) {
+      if (!emit.isDone) {
+        emit(state.copyWith(
+          savedDevicesState: state.savedDevicesState.copyWith(
+            errorMessage: 'Failed to save device session: ${e.toString()}',
+          ),
+        ));
+      }
+    }
+  }
+
+  Future<void> _onRemoveDeviceSession(
+    RemoveDeviceSession event,
+    Emitter<DeviceAppState> emit,
+  ) async {
+    try {
+      await _deviceSessionService.removeConnectedDevice(event.deviceId);
+      
+      if (!emit.isDone) {
+        final savedDevices = await _deviceSessionService.getSavedDevices();
+        final lastConnectedDevice = await _deviceSessionService.getLastConnectedDevice();
+        
+        emit(state.copyWith(
+          savedDevicesState: state.savedDevicesState.copyWith(
+            savedDevices: savedDevices,
+            lastConnectedDevice: lastConnectedDevice,
+          ),
+        ));
+      }
+    } catch (e) {
+      if (!emit.isDone) {
+        emit(state.copyWith(
+          savedDevicesState: state.savedDevicesState.copyWith(
+            errorMessage: 'Failed to remove device session: ${e.toString()}',
+          ),
+        ));
+      }
+    }
+  }
+
+  Future<void> _onAutoConnectToSavedDevices(
+    AutoConnectToSavedDevices event,
+    Emitter<DeviceAppState> emit,
+  ) async {
+    try {
+      final lastConnectedDevice = await _deviceSessionService.getLastConnectedDevice();
+      
+      if (lastConnectedDevice != null) {
+        // Проверяем разрешения и Bluetooth
+        final hasPermissions = await _bluetoothRepository.hasPermissions();
+        final isBluetoothEnabled = await _bluetoothRepository.isBluetoothEnabled();
+        
+        if (hasPermissions && isBluetoothEnabled) {
+          // Пытаемся подключиться к последнему устройству
+          emit(state.copyWith(
+            connectionState: state.connectionState.copyWith(
+              isConnecting: true,
+              connectingDeviceId: lastConnectedDevice.id,
+              errorMessage: null,
+            ),
+          ));
+
+          final success = await _connectDeviceUseCase.call(lastConnectedDevice.id);
+          
+          if (!emit.isDone) {
+            if (success) {
+              final device = await _bluetoothRepository.getDeviceById(lastConnectedDevice.id);
+              if (device != null) {
+                final connectedDevice = device.copyWith(isConnected: true);
+                
+                emit(state.copyWith(
+                  connectionState: state.connectionState.copyWith(
+                    isConnecting: false,
+                    connectingDeviceId: null,
+                    connectedDevice: connectedDevice,
+                    errorMessage: null,
+                  ),
+                  savedDevicesState: state.savedDevicesState.copyWith(
+                    lastConnectedDevice: connectedDevice,
+                  ),
+                ));
+              } else {
+                emit(state.copyWith(
+                  connectionState: state.connectionState.copyWith(
+                    isConnecting: false,
+                    connectingDeviceId: null,
+                    errorMessage: 'Previously connected device not found',
+                  ),
+                ));
+              }
+            } else {
+              emit(state.copyWith(
+                connectionState: state.connectionState.copyWith(
+                  isConnecting: false,
+                  connectingDeviceId: null,
+                  errorMessage: 'Failed to auto-connect to saved device',
+                ),
+              ));
+            }
+          }
+        }
+      }
+    } catch (e) {
+      if (!emit.isDone) {
+        emit(state.copyWith(
+          connectionState: state.connectionState.copyWith(
+            isConnecting: false,
+            connectingDeviceId: null,
+            errorMessage: 'Auto-connect failed: ${e.toString()}',
           ),
         ));
       }

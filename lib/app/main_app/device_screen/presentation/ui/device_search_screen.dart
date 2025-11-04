@@ -56,7 +56,7 @@ class _DeviceSearchScreenState extends State<DeviceSearchScreen> {
         ],
       ),
       body: MultiStateBuilder(
-        builder: (context, searchState, connectionState, detailsState, wearableDataState) {
+        builder: (context, searchState, connectionState, detailsState, wearableDataState, savedDevicesState) {
           return ConnectionStateListener(
             listener: (context, connectionState) {
               if (connectionState.errorMessage != null) {

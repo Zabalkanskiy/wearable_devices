@@ -7,6 +7,7 @@ class DeviceAppState {
   final DeviceConnectionState connectionState;
   final DetailsState detailsState;
   final WearableDataState wearableDataState;
+  final SavedDevicesState savedDevicesState;
   final ErrorState? errorState;
 
   const DeviceAppState({
@@ -14,6 +15,7 @@ class DeviceAppState {
     required this.connectionState,
     required this.detailsState,
     required this.wearableDataState,
+    required this.savedDevicesState,
     this.errorState,
   });
 
@@ -22,6 +24,7 @@ class DeviceAppState {
     DeviceConnectionState? connectionState,
     DetailsState? detailsState,
     WearableDataState? wearableDataState,
+    SavedDevicesState? savedDevicesState,
     ErrorState? errorState,
   }) {
     return DeviceAppState(
@@ -29,6 +32,7 @@ class DeviceAppState {
       connectionState: connectionState ?? this.connectionState,
       detailsState: detailsState ?? this.detailsState,
       wearableDataState: wearableDataState ?? this.wearableDataState,
+      savedDevicesState: savedDevicesState ?? this.savedDevicesState,
       errorState: errorState,
     );
   }
@@ -40,6 +44,7 @@ class DeviceAppState {
       connectionState: DeviceConnectionState.initial(),
       detailsState: DetailsState.initial(),
       wearableDataState: WearableDataState.initial(),
+      savedDevicesState: SavedDevicesState.initial(),
     );
   }
 }
@@ -229,4 +234,44 @@ class ErrorState {
     this.errorCode,
     DateTime? timestamp,
   }) : timestamp = timestamp ?? DateTime.now();
+}
+
+// Состояние сохраненных устройств
+class SavedDevicesState {
+  final List<BluetoothDevice> savedDevices;
+  final BluetoothDevice? lastConnectedDevice;
+  final bool isLoading;
+  final String? errorMessage;
+
+  const SavedDevicesState({
+    required this.savedDevices,
+    this.lastConnectedDevice,
+    required this.isLoading,
+    this.errorMessage,
+  });
+
+  SavedDevicesState copyWith({
+    List<BluetoothDevice>? savedDevices,
+    BluetoothDevice? lastConnectedDevice,
+    bool? isLoading,
+    String? errorMessage,
+  }) {
+    return SavedDevicesState(
+      savedDevices: savedDevices ?? this.savedDevices,
+      lastConnectedDevice: lastConnectedDevice,
+      isLoading: isLoading ?? this.isLoading,
+      errorMessage: errorMessage,
+    );
+  }
+
+  factory SavedDevicesState.initial() {
+    return const SavedDevicesState(
+      savedDevices: [],
+      isLoading: false,
+    );
+  }
+
+  // Вспомогательные геттеры
+  bool get hasSavedDevices => savedDevices.isNotEmpty;
+  bool get hasLastConnectedDevice => lastConnectedDevice != null;
 }

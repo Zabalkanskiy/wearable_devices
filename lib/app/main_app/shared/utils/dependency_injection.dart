@@ -9,6 +9,7 @@ import '../../auth_screen/domain/usecases/logout_usecase.dart';
 import '../../auth_screen/domain/usecases/check_auth_status_usecase.dart';
 import '../../auth_screen/presentation/bloc/auth_bloc.dart';
 import '../../device_screen/data/repositories/bluetooth_repository_impl.dart';
+import '../../device_screen/data/services/device_session_service.dart';
 import '../../device_screen/domain/repositories/bluetooth_repository.dart';
 import '../../device_screen/domain/usecases/scan_devices_usecase.dart';
 import '../../device_screen/domain/usecases/connect_device_usecase.dart';
@@ -47,6 +48,11 @@ Future<void> configureDependencies() async {
       getIt<BluetoothSource>(),
       getIt<MockDeviceSource>(),
     ),
+  );
+
+  // Services
+  getIt.registerLazySingleton<DeviceSessionService>(
+    () => DeviceSessionService(getIt<StorageSource>()),
   );
 
   // Use Cases - Auth
@@ -95,6 +101,7 @@ Future<void> configureDependencies() async {
       connectDeviceUseCase: getIt<ConnectDeviceUseCase>(),
       getDeviceDetailsUseCase: getIt<GetDeviceDetailsUseCase>(),
       bluetoothRepository: getIt<BluetoothRepository>(),
+      deviceSessionService: getIt<DeviceSessionService>(),
     ),
   );
 }
